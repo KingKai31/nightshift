@@ -1,0 +1,16 @@
+{
+  "_doc": "Plain-code policy table. Triage agent may only propose a decision equal to or stricter than this. Unknown check -> ESCALATE.",
+  "order": ["AUTOFIX", "PROPOSE", "ESCALATE", "REFUSE"],
+  "checks": {
+    "CKV_AWS_18": {"max": "AUTOFIX", "sonar": "S6258", "why": "S3 access logging via new aws_s3_bucket_logging resource; needs an existing log bucket"},
+    "CKV_AWS_21": {"max": "AUTOFIX", "sonar": "S6252", "why": "S3 versioning via aws_s3_bucket_versioning; in-place"},
+    "CKV_AWS_19": {"max": "AUTOFIX", "sonar": "S6245", "why": "S3 SSE via aws_s3_bucket_server_side_encryption_configuration"},
+    "CKV2_AWS_6": {"max": "AUTOFIX", "sonar": "S6281", "why": "S3 public access block; new resource"},
+    "CKV_AWS_16": {"max": "PROPOSE", "sonar": "S6303", "why": "RDS storage_encrypted forces replacement: runbook only"},
+    "CKV_AWS_3": {"max": "PROPOSE", "sonar": "S6275", "why": "EBS encryption forces replacement"},
+    "CKV_AWS_144": {"max": "PROPOSE", "why": "cross-region replication adds a monthly bill"},
+    "CKV_AWS_145": {"max": "PROPOSE", "why": "KMS CMK adds cost and key policy decisions"},
+    "CKV2_AWS_62": {"max": "PROPOSE", "why": "event notifications need a destination owner"},
+    "CKV2_AWS_61": {"max": "AUTOFIX", "why": "S3 lifecycle configuration; new resource"}
+  }
+}
