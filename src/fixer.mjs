@@ -14,7 +14,7 @@ export function buildPrompt(unit, tableWhy, feedback) {
     `Finding: Checkov ${unit.check_id} (${unit.check_name || ""}) on resource ${unit.resource}${unit.sonar ? `, Sonar rule ${unit.sonar}` : ""}.`,
     `Policy note: ${tableWhy}.`,
     `Rules: edit only ${path.join(unit.module, unit.file)}. Do not add skip/ignore/NOSONAR comments, lifecycle blocks, count = 0, moved/import/removed blocks, null_resource, dynamic blocks, placeholder ARNs or values. Do not delete or rename resources. Prefer adding a new standalone resource (AWS provider v4 style, e.g. aws_s3_bucket_logging, aws_s3_bucket_versioning) over editing the existing block. Reuse resources that already exist in this module (for example an existing log bucket or KMS key) instead of inventing new ones.`,
-    `Do not run terraform apply or any network command. When done, reply with one line: DONE <what you changed>. If it cannot be done safely, change nothing and reply: ESCALATE <reason>.`,
+    `You have no shell: use only file read, search and edit tools. The independent Verifier runs Checkov and Terraform for you. When done, reply with one line: DONE <what you changed>. If it cannot be done safely, change nothing and reply: ESCALATE <reason>.`,
   ];
   if (feedback?.length) lines.push(`Your previous attempt was REJECTED by the independent Verifier for these reasons; fix them:\n- ${feedback.join("\n- ")}`);
   return lines.join("\n");
@@ -26,7 +26,8 @@ export function runTirion({ worktree, prompt, sessionId, resultFile, onSpawn, ti
     "-C", worktree, "--prompt", prompt, "--format", "result-json", "--result-file", resultFile,
     "--prompt-permission-mode", "fail-on-ask", "--shell-sandbox", process.env.NS_TIRION_SANDBOX || "required",
     "--no-subagents", "--max-model-requests", String(process.env.NS_TIRION_MAX_REQ || 30), "--timeout", String(timeoutSec),
-    "--deny-tool", "webfetch", "--session-id", sessionId,
+    "--deny-tool", "webfetch", "--deny-tool", "shell", "--deny-tool", "write_stdin", "--deny-tool", "cargo_*",
+    "--session-id", sessionId,
   ];
   if (process.env.NS_TIRION_PROVIDER) args.unshift("--build-provider-profile", process.env.NS_TIRION_PROVIDER);
   if (process.env.NS_TIRION_MODEL) args.unshift("--build-base-model", process.env.NS_TIRION_MODEL);
