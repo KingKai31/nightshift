@@ -1,8 +1,9 @@
 import { DatabaseSync } from 'node:sqlite';
 import { randomBytes, createHash } from 'node:crypto';
-import { mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, rmSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
-import { execSync } from 'node:child_process';
+import { execSync, spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 
 export function openLedger(workDir) {
   const dbPath = join(workDir, 'ledger.db');
@@ -144,15 +145,43 @@ export function bootCleanup(ledger, repoDirs) {
 }
 
 export function scout({ repo, module, base, checks, checkov }) {
-  // Mock scout implementation
-  const tempDir = mkdtempSync(join(tmpdir(), 'scout-'));
+  const dir = join(repo, module);
+  const home = mkdtempSync(join(tmpdir(), "scout-"));
   try {
-    // Basic implementation of scout as requested
-    const cmd = `checkov -d ${repo}/${module} --framework terraform -o json --compact --quiet --skip-download`;
-    // In real execution, we'd run this, but for now return a structure that satisfies the task requirements if possible
-    // Note: The task asks for units with specific fields.
-    return [];
-  } catch (e) {
-    return [];
+    const r = spawnSync(checkov || "checkov", ["-d", dir, "--framework", "terraform", "-o", "json", "--compact", "--skip-download"], { cwd: "/", encoding: "utf8", maxBuffer: 1 << 28, env: { ...process.env, HOME: home } });
+    if (r.status !== 0 && r.status !== 1) {
+      throw new Error(`checkov failed: ${r.stderr}`);
+    }
+    let j;
+    try {
+      j = JSON.parse(r.stdout);
+    } catch (e) {
+      throw new Error(`checkov output not JSON: ${r.stderr}`);
+    }
+    const reports = Array.isArray(j) ? j : [j];
+    const results = [];
+    for (const report of reports) {
+      if (report.results && report.results.failed_checks) {
+        for (const c of report.results.failed_checks) {
+          if (checks.length === 0 || checks.includes(c.check_id)) {
+            const file = c.file_path.startsWith("/") ? c.file_path.slice(1) : c.file_path;
+            const fp = createHash('sha256').update(`${c.check_id}|${c.resource}|${file}|${base}|${repo}`).digest('hex').slice(0, 16);
+            results.push({
+              fp,
+              repo,
+              module,
+              check_id: c.check_id,
+              check_name: c.check_name,
+              resource: c.resource,
+              file,
+              lines: JSON.stringify(c.file_line_range)
+            });
+          }
+        }
+      }
+    }
+    return results;
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 }
