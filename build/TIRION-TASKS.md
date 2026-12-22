@@ -189,3 +189,38 @@ Files: src/reporter.mjs
 Accept: `node --test tests/reporter.test.mjs`
 (Claude will update tests/reporter.test.mjs with a fixture log before this runs.)
 
+## T15b ledger hardening
+Files: src/ledger.mjs
+- addChild calls fenced() first.
+- Replace every execSync shell string (chmod, git worktree prune, etc.) with execFileSync(cmd, [args]) or fs.chmodSync. No shell strings built from paths.
+Accept: `TG=$HOME/ns/targets/terragoat node --test tests/ledger.test.mjs tests/scout.test.mjs && ! grep -n 'execSync(' src/ledger.mjs`
+
+## T18 SonarQube gate for every candidate fix + Gatekeeper agent (Omega)
+Files: src/sonar.mjs
+Read only this section and tests/sonar_gate.test.mjs. Create no other files. Exact APIs (verified on omega-core 1.9.0):
+```js
+import { runAgent, tool, ChatCompletionsCompatibleProvider } from "@future-agi/omega-core";
+// tool({ name, description, parameters: <JSON schema object>, execute: async (args) => plainObject })
+// new ChatCompletionsCompatibleProvider({ id, model, baseUrl, apiKey })   // note baseUrl
+// out = await runAgent({ name, instructions, model: provider.id, tools: [t] }, input, { providers: [provider], maxTurns: 3 }); answer text = out.content
+```
+Export two functions.
+1. `readSonar({ projectKey, pr, sha, waitSec = 300, pollSec = 15, fetch = globalThis.fetch })` -> `{ analysed, sha, gate, issues: [{ rule, file, line, message }], error }`. Base URL `https://sonarcloud.io/api`, no key (public project). Loop until waitSec is over:
+   - GET `/project_pull_requests/list?project=KEY`. Find the item with `key === String(pr)`. Continue only if its `commit.sha === sha`; otherwise sleep pollSec and try again. An old analysis must never count.
+   - GET `/qualitygates/project_status?projectKey=KEY&pullRequest=PR` -> gate = `projectStatus.status`.
+   - GET `/issues/search?componentKeys=KEY&pullRequest=PR&resolved=false&ps=50` -> issues; file = component without the part before the first ":".
+   - Network or HTTP errors: remember the message in `error` and keep trying. Time over: `{ analysed: false, sha, gate: "NONE", issues: [], error }`.
+2. `sonarGatekeeper({ projectKey, pr, sha, waitSec, pollSec, fetch, llm: { apiKey, baseURL, model } })` -> `{ status, failures, sonar, agent: { decision, reason } }`.
+   - s = readSonar. Not analysed -> status "UNKNOWN", failures say so, agent decision "NONE".
+   - Omega agent "Gatekeeper" with one tool `read_sonar` (no arguments, returns gate and issues). It answers only JSON `{"decision":"MERGE"|"RETRY"|"REFUSE","reason":"..."}`. Any error or bad JSON -> decision "NONE", reason starts with "agent error:".
+   - failures = every issue as `SonarQube RULE at FILE:LINE: MESSAGE`, plus `SonarQube quality gate is X` if gate is not "OK", plus `Gatekeeper RETRY: reason` (or REFUSE) if the agent says so.
+   - status = "PASS" only if failures is empty, else "FAIL". The agent can only make it stricter; it can never turn a red gate green.
+Accept: `NO_PROXY=127.0.0.1 node --test tests/sonar_gate.test.mjs`
+
+## T18 hook for the loop (a later T7b follow-up, not part of T7b's first try; attempt_k, after the Verifier says PASS; only if $NS_SONAR_PROJECT and $NS_SONAR_PR are set)
+- In wt: `git add -A`, commit the candidate, sha = HEAD, `git push --force origin HEAD:nightshift/candidate`. One standing draft PR `nightshift/candidate -> main` on the fork, opened once before the run. Each push re-triggers Sonar's PR analysis, so no GitHub token is needed at night.
+- g = await sonarGatekeeper({projectKey, pr, sha, llm: triage model settings}). ctx.log.write("sonar_gate", {fp, attempt: k, sha, status: g.status, gate: g.sonar.gate, issues: g.sonar.issues, agent: g.agent}) and ctx.log.write("handoff", {from: "Gatekeeper", to: g.status === "PASS" ? "NightLead" : "Tirion", fp}).
+- PASS -> the attempt is PASS. FAIL -> verdict FAIL with g.failures as feedback, so the next Tirion attempt gets Sonar's own words. UNKNOWN -> verdict UNKNOWN; never commit to the night branch.
+- The attempt's diff must still be taken from `git diff <start>` after the candidate commit.
+- Budget: 1 to 2 minutes and 2 triage-model requests per candidate. At ~30 units in 6.5 h there are about 13 minutes per unit, so this also fills the night with real work instead of waiting.
+
