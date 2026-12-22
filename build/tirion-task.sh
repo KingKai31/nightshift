@@ -12,7 +12,7 @@ for try in 1 2 3; do
   PROMPT="$RULES
 
 $SPEC
-$( [ $try -gt 1 ] && printf '\nThe acceptance command failed last time. Output tail:\n%s\nFix the code so it passes.' "$(tail -c 3000 build/receipts/$SID.accept.txt)")"
+$( [ $try -gt 1 ] && printf '\nThe acceptance command failed last time. Output tail:\n%s\nFix the code so it passes.' "$(tail -c 3000 build/receipts/$SID.accept.txt)" || true)"
   timeout -k 10 1260 "${NS_TIRION:-tirion}" ${NS_TIRION_PROVIDER:+--build-provider-profile $NS_TIRION_PROVIDER} ${NS_TIRION_MODEL:+--build-base-model $NS_TIRION_MODEL} \
     -C "$ROOT" --prompt "$PROMPT" --format result-json --result-file "build/receipts/$SID-$try.json" \
     --prompt-permission-mode fail-on-ask --shell-sandbox required --no-subagents --max-model-requests 60 --timeout 1200 \
