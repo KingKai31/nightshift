@@ -56,3 +56,8 @@ Accept: `bash build/accept_t9.sh`
 Files: scripts/verify_log.py tests/log.test.mjs
 SonarQube Cloud reports pythonsecurity:S8707 (HIGH, "Path Traversal via command-line argument") at scripts/verify_log.py line 8. Fix it without changing the tool's behaviour: resolve the argument with `os.path.realpath`, require it to be a regular file ending in `.jsonl` inside the current working directory or `$NS_LOG_ROOT` (if set), else exit 2 with a clear message. Keep the chain check exactly as it is. Update tests/log.test.mjs only as needed (e.g. set NS_LOG_ROOT to its temp dir) and add a case that a path outside the allowed roots exits 2.
 Accept: `node --test tests/log.test.mjs`
+
+## T10b close Sonar S8707 for real
+Files: scripts/verify_log.py tests/log.test.mjs
+Sonar still reports S8707 at scripts/verify_log.py: the argv path still flows into open(). Break the taint: after the existing realpath/root check, never open the argv string. Instead walk the allowed root with `os.scandir` (recursively if the file is in a subfolder) and open the `DirEntry.path` whose realpath equals the checked path; if none matches, exit 2. Behaviour and tests otherwise unchanged.
+Accept: `node --test tests/log.test.mjs`
