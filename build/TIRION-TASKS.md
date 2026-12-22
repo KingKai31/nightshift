@@ -125,3 +125,11 @@ Accept: `bash build/accept_t6b.sh`
 Files: src/triage.mjs tests/triage.test.mjs
 Read only this section and src/triage.mjs. Omega's API is `runAgent(spec, input, { providers: [provider], maxTurns: 1 })` where `spec = { name: "Triage", instructions, model: provider.id, tools: [] }` and `provider = new ChatCompletionsCompatibleProvider({ id: "gemini/" + model, model, baseUrl, apiKey })` (note `baseUrl`, and `id` must equal spec.model). Default baseUrl `https://generativelanguage.googleapis.com/v1beta/openai`, default model from `$NS_TRIAGE_MODEL` or `gemini-3.5-flash-lite`. Accept `{ baseURL }` in options as an alias. Read the answer text from the result's `output` / `text` / `finalOutput` / `content` (first string found). Keep the return shape `{ decision, reason, questions, admission }`.
 Accept: `node --test build/accept_t12.mjs`
+
+## T13 test fixes + verifier target-pass rule
+Files: tests/fixer.test.mjs, tests/reporter.test.mjs, verifier/verify.py
+- tests/fixer.test.mjs, test "runTirion spawns fake tirion and returns result": the prompt must name a resource, e.g. `fix CKV_AWS_18 in s3.tf on resource aws_s3_bucket.bucket1`, and set NS_TIRION_PROVIDER/NS_TIRION_MODEL like the test above it. Expected answer stays 'DONE added logging'.
+- tests/reporter.test.mjs, test "publisher requires token": save GH_TOKEN and GITHUB_TOKEN, delete both from process.env before the call, and restore them in finally.
+- verifier/verify.py: after the "target_failed" check, add: if no entry in a_checks has check_id == check_id, resource == resource_target and status == "PASSED", then verdict "FAIL", reason "target check not evaluated as PASSED in after". Same card/print/exit pattern as the checks around it. Change nothing else.
+Accept: `env -u GH_TOKEN -u GITHUB_TOKEN node --test tests/fixer.test.mjs tests/reporter.test.mjs && bash build/accept_t4.sh`
+
