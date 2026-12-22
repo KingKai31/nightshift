@@ -33,3 +33,7 @@ Accept: `bash build/accept_t7.sh` (stub night on TerraGoat: ≥2 VERIFIED, RDS =
 ## T8 Reporter + Publisher
 Write `src/reporter.mjs` (MORNING.md from the ledger: verified / rejected / escalated / proposed with reasons, restarts survived, Tirion time, evidence level, log head) and `src/publisher.mjs` (push night branch, open one draft PR via GitHub REST with `$GH_TOKEN`, search by head first so a replay never opens two).
 Accept: `node --test tests/reporter.test.mjs`
+
+## T9 long night: many repos, model fallback, pacing
+Extend `src/night.mjs`: (a) `--targets FILE`: JSON list of `{repo, module}`; process them in order inside one night (one ledger, units keyed by repo+module too). (b) Model fallback: if a Tirion attempt's stderr/result shows quota exhaustion (RESOURCE_EXHAUSTED, 429, exit 75), log `quota_exhausted` and retry the same attempt once with `$NS_TIRION_MODEL_FALLBACK`; if that also fails, mark the unit NOT_REACHED(quota) and continue. (c) `--min-interval SEC` (default 0): wait at least this long between Tirion calls so free-tier per-minute limits hold. (d) `--hours` stays the hard stop; units left are NOT_REACHED(time). All waits are logged (`wait`, with reason and seconds) so the report can split working vs waiting time.
+Accept: `bash build/accept_t9.sh`
