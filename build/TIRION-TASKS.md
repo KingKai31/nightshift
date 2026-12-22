@@ -133,3 +133,43 @@ Files: tests/fixer.test.mjs, tests/reporter.test.mjs, verifier/verify.py
 - verifier/verify.py: after the "target_failed" check, add: if no entry in a_checks has check_id == check_id, resource == resource_target and status == "PASSED", then verdict "FAIL", reason "target check not evaluated as PASSED in after". Same card/print/exit pattern as the checks around it. Change nothing else.
 Accept: `env -u GH_TOKEN -u GITHUB_TOKEN node --test tests/fixer.test.mjs tests/reporter.test.mjs && bash build/accept_t4.sh`
 
+## T14 Sonar S8707 path traversal in the verifier (gate is red on these 25 issues)
+Files: verifier/sim.py, verifier/verify.py, verifier/plan_evidence.py
+Sonar's taint analysis does NOT accept realpath + commonpath/startswith checks, or the current safe_dir/safe_out (probe PR #1: `open(os.path.realpath(arg))` after a commonpath check was still flagged). It DOES accept the two patterns below (same probe, not flagged). Use only these:
+```python
+def trusted_roots():  # never from argv
+    roots = [os.path.realpath(tempfile.gettempdir())]
+    w = os.environ.get("NS_WORK")
+    if w: roots.append(os.path.realpath(w))
+    return roots
+
+def pick(arg):
+    """Return a path string built ONLY from os.scandir entries under a trusted root, equal to realpath(arg)."""
+    real = os.path.realpath(arg)
+    for root in trusted_roots():
+        rel = os.path.relpath(real, root)
+        if rel == "." : return root
+        if rel.startswith(".."): continue
+        cur = root
+        for part in rel.split(os.sep):
+            nxt = None
+            for e in os.scandir(cur):
+                if e.name == part:
+                    nxt = e.path; break
+            if nxt is None: break
+            cur = nxt
+        else:
+            return cur
+    print(f"path not under a trusted root: {arg}", file=sys.stderr); sys.exit(2)
+
+def pick_out(arg):
+    """Output file: parent via pick(), name via a regex match object."""
+    m = re.fullmatch(r"[A-Za-z0-9_.-]{1,64}\.json", os.path.basename(arg))
+    if not m: print(f"bad output name: {arg}", file=sys.stderr); sys.exit(2)
+    return os.path.join(pick(os.path.dirname(os.path.abspath(arg))), m.group(0))
+```
+- In sim.py: replace safe_dir and safe_out with exactly `trusted_roots`, `pick` and `pick_out` (import re). Remove the old helpers.
+- In verify.py and plan_evidence.py: every sys.argv path goes through `sim.pick` (dirs and unit json) or `sim.pick_out` (output json) at the top of main. Use ONLY the returned values afterwards; never touch sys.argv[...] again. Every later path must be os.path.join / pathlib of those returned values or of tempfile.mkdtemp()/mkstemp() values.
+- Do not change any verdict logic. Do not add NOSONAR or suppressions.
+Accept: `bash build/accept_t3.sh && bash build/accept_t4.sh && python3 -I verifier/verify.py /etc /etc /etc/passwd /tmp/x.json; test $? = 2`
+
