@@ -1,0 +1,15 @@
+{
+  "version": "1.0.0",
+  "checks": {
+    "CKV_AWS_18": { "decision": "AUTOFIX", "sonar": "S6258", "reason": "logging via new aws_s3_bucket_logging" },
+    "CKV_AWS_21": { "decision": "AUTOFIX", "sonar": "S6252", "reason": "versioning enabled" },
+    "CKV_AWS_19": { "decision": "AUTOFIX", "sonar": "S6245", "reason": "encryption enabled" },
+    "CKV2_AWS_6": { "decision": "AUTOFIX", "sonar": "S6281", "reason": "public access block" },
+    "CKV2_AWS_61": { "decision": "AUTOFIX", "sonar": null, "reason": "default policy" },
+    "CKV_AWS_16": { "decision": "PROPOSE", "sonar": "S6303", "reason": "RDS encryption forces replacement" },
+    "CKV_AWS_3": { "decision": "PROPOSE", "sonar": "S6275", "reason": "EBS encryption" },
+    "CKV_AWS_144": { "decision": "PROPOSE", "sonar": null, "reason": "ALB logging" },
+    "CKV_AWS_145": { "decision": "PROPOSE", "sonar": null, "reason": "ALB deletion protection" },
+    "CKV2_AWS_62": { "decision": "PROPOSE", "sonar": null, "reason": "S3 notification / policy" }
+  }
+}
