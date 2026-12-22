@@ -5,15 +5,19 @@ import subprocess
 import tempfile
 import pathlib
 
+# Ensure verifier/sim.py can be imported as sim
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import sim
+
 def main():
     if len(sys.argv) < 5:
         print("Usage: python3 verifier/verify.py BASE AFTER UNIT_JSON OUT_CARD")
         sys.exit(1)
 
-    base_dir = sys.argv[1]
-    after_dir = sys.argv[2]
-    unit_json_path = sys.argv[3]
-    out_card_path = sys.argv[4]
+    base_dir = sim.safe_dir(sys.argv[1])
+    after_dir = sim.safe_dir(sys.argv[2])
+    unit_json_path = sim.safe_dir(sys.argv[3])
+    out_card_path = sim.safe_out(sys.argv[4])
 
     card = {
         "tier": "B",

@@ -162,6 +162,101 @@ def tf(cwd, env_dict, *args, timeout=300):
             stderr = ""
         return TimeoutResult()
 
+def safe_dir(arg):
+    if not isinstance(arg, str):
+        print(f"Error: path argument is not a string: {arg}", file=sys.stderr)
+        sys.exit(2)
+    try:
+        real = os.path.realpath(arg)
+    except Exception as e:
+        print(f"Error resolving realpath for {arg}: {e}", file=sys.stderr)
+        sys.exit(2)
+    
+    roots = []
+    try:
+        temp_root = tempfile.gettempdir()
+        if temp_root and os.path.exists(temp_root):
+            roots.append(os.path.realpath(temp_root))
+    except Exception:
+        pass
+    
+    ns_work_root = os.environ.get('NS_WORK_ROOT')
+    if ns_work_root and os.path.exists(ns_work_root):
+        try:
+            roots.append(os.path.realpath(ns_work_root))
+        except Exception:
+            pass
+            
+    home_ns = os.path.expanduser('~/ns')
+    if os.path.exists(home_ns):
+        try:
+            roots.append(os.path.realpath(home_ns))
+        except Exception:
+            pass
+            
+    matched_root = None
+    rel = None
+    for r in roots:
+        try:
+            rel_path = os.path.relpath(real, r)
+            if not rel_path.startswith('..'):
+                matched_root = r
+                rel = rel_path
+                break
+        except Exception:
+            continue
+            
+    if matched_root is None or rel is None:
+        print(f"Error: path {arg} (resolved to {real}) is outside allowed roots: {roots}", file=sys.stderr)
+        sys.exit(2)
+        
+    # Confirm with os.scandir that each component exists
+    curr = matched_root
+    if rel != '.':
+        parts = rel.split(os.sep)
+        for p in parts:
+            if not p or p == '.':
+                continue
+            if p == '..':
+                print(f"Error: path traversal '..' in {arg}", file=sys.stderr)
+                sys.exit(2)
+            try:
+                found = False
+                with os.scandir(curr) as it:
+                    for entry in it:
+                        if entry.name == p:
+                            found = True
+                            break
+                if not found:
+                    print(f"Error: path component {p} in {arg} does not exist under {curr}", file=sys.stderr)
+                    sys.exit(2)
+                curr = os.path.join(curr, p)
+            except Exception as e:
+                print(f"Error scanning {curr}: {e}", file=sys.stderr)
+                sys.exit(2)
+                
+    rebuilt = os.path.join(matched_root, rel) if rel != '.' else matched_root
+    return rebuilt
+
+def safe_out(arg):
+    if not isinstance(arg, str):
+        print(f"Error: path argument is not a string: {arg}", file=sys.stderr)
+        sys.exit(2)
+    try:
+        abs_path = os.path.abspath(arg)
+        parent_dir = os.path.dirname(abs_path)
+        parent_safe = safe_dir(parent_dir)
+        basename = os.path.basename(abs_path)
+        if not basename or basename == '.' or basename == '..':
+            print(f"Error: invalid output filename {arg}", file=sys.stderr)
+            sys.exit(2)
+        return abs_path
+    except SystemExit:
+        raise
+    except Exception as e:
+        print(f"Error in safe_out for {arg}: {e}", file=sys.stderr)
+        sys.exit(2)
+
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == 'selftest':
         module_dir = sys.argv[2]

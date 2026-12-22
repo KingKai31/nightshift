@@ -28,10 +28,10 @@ def main():
         print("Usage: python3 verifier/plan_evidence.py BEFORE AFTER TARGETS OUT_JSON")
         sys.exit(1)
 
-    before_dir = sys.argv[1]
-    after_dir = sys.argv[2]
-    targets_arg = sys.argv[3]
-    out_json = sys.argv[4]
+    before_dir = sim.safe_dir(sys.argv[1])
+    after_dir = sim.safe_dir(sys.argv[2])
+    targets_arg = sys.argv[3] # targets is a comma-separated string of resource/module addresses, not a file path
+    out_json = sim.safe_out(sys.argv[4])
 
     targets = [t.strip() for t in targets_arg.split(',') if t.strip()]
 
