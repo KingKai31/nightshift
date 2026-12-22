@@ -49,6 +49,6 @@ Extend `src/night.mjs`: (a) `--targets FILE`: JSON list of `{repo, module}`; pro
 Accept: `bash build/accept_t9.sh`
 
 ## T10 fix the Sonar issue in our own repo
-Files: scripts/verify_log.py
-SonarQube Cloud reports pythonsecurity:S8707 (HIGH, "Path Traversal via command-line argument") at scripts/verify_log.py line 8. Fix it without changing the tool's behaviour: resolve the argument with `os.path.realpath`, require it to be a regular file ending in `.jsonl` inside the current working directory or `$NS_LOG_ROOT` (if set), else exit 2 with a clear message. Keep the chain check exactly as it is.
+Files: scripts/verify_log.py tests/log.test.mjs
+SonarQube Cloud reports pythonsecurity:S8707 (HIGH, "Path Traversal via command-line argument") at scripts/verify_log.py line 8. Fix it without changing the tool's behaviour: resolve the argument with `os.path.realpath`, require it to be a regular file ending in `.jsonl` inside the current working directory or `$NS_LOG_ROOT` (if set), else exit 2 with a clear message. Keep the chain check exactly as it is. Update tests/log.test.mjs only as needed (e.g. set NS_LOG_ROOT to its temp dir) and add a case that a path outside the allowed roots exits 2.
 Accept: `node --test tests/log.test.mjs`
