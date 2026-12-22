@@ -88,7 +88,7 @@ Replace ONLY the body of `export function scout({ repo, module, base, checks, ch
 - r = spawnSync(checkov || "checkov", ["-d", dir, "--framework", "terraform", "-o", "json", "--compact", "--skip-download"], {cwd: "/", encoding: "utf8", maxBuffer: 1 << 28, env: {...process.env, HOME: home}}) (import spawnSync from node:child_process). Do not use execSync or a shell string.
 - j = JSON.parse(r.stdout); reports = Array.isArray(j) ? j : [j]. For each report, each `results.failed_checks` item c with (checks.length === 0 or checks includes c.check_id): file = c.file_path without leading "/"; fp = sha256(`${c.check_id}|${c.resource}|${file}|${base}|${repo}`) hex, first 16 chars; push {fp, repo, module, check_id: c.check_id, check_name: c.check_name, resource: c.resource, file, lines: JSON.stringify(c.file_line_range)}.
 - Remove the home dir in finally (rmSync recursive, force). Throw an Error with r.stderr tail if stdout is not JSON. Never return a mock.
-Accept: `TG=$HOME/ns/targets/terragoat node --test tests/ledger.test.mjs` and the scout test must actually run (not skipped) and return 5 units.
+Accept: `TG=$HOME/ns/targets/terragoat node --test tests/scout.test.mjs tests/ledger.test.mjs`
 
 ## T8 Reporter + Publisher
 Files: src/reporter.mjs src/publisher.mjs tests/reporter.test.mjs
