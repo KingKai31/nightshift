@@ -47,3 +47,8 @@ Accept: `node --test tests/reporter.test.mjs`
 Files: src/night.mjs
 Extend `src/night.mjs`: (a) `--targets FILE`: JSON list of `{repo, module}`; process them in order inside one night (one ledger, units keyed by repo+module too). (b) Model fallback: if a Tirion attempt's stderr/result shows quota exhaustion (RESOURCE_EXHAUSTED, 429, exit 75), log `quota_exhausted` and retry the same attempt once with `$NS_TIRION_MODEL_FALLBACK`; if that also fails, mark the unit NOT_REACHED(quota) and continue. (c) `--min-interval SEC` (default 0): wait at least this long between Tirion calls so free-tier per-minute limits hold. (d) `--hours` stays the hard stop; units left are NOT_REACHED(time). All waits are logged (`wait`, with reason and seconds) so the report can split working vs waiting time.
 Accept: `bash build/accept_t9.sh`
+
+## T10 fix the Sonar issue in our own repo
+Files: scripts/verify_log.py
+SonarQube Cloud reports pythonsecurity:S8707 (HIGH, "Path Traversal via command-line argument") at scripts/verify_log.py line 8. Fix it without changing the tool's behaviour: resolve the argument with `os.path.realpath`, require it to be a regular file ending in `.jsonl` inside the current working directory or `$NS_LOG_ROOT` (if set), else exit 2 with a clear message. Keep the chain check exactly as it is.
+Accept: `node --test tests/log.test.mjs`
