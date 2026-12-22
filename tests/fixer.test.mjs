@@ -84,7 +84,7 @@ test('buildPrompt handles feedback array', () => {
     try {
       const res = await runTirion({
         worktree,
-        prompt: 'test prompt',
+        prompt: 'Fix ONE Terraform security finding. File: s3.tf.\nCheck CKV_AWS_18 on resource aws_s3_bucket.bucket1 now.',
         sessionId: 'test-session-123',
         resultFile,
         timeoutSec: 10

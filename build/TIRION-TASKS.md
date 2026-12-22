@@ -126,12 +126,7 @@ Files: src/triage.mjs tests/triage.test.mjs
 Read only this section and src/triage.mjs. Omega's API is `runAgent(spec, input, { providers: [provider], maxTurns: 1 })` where `spec = { name: "Triage", instructions, model: provider.id, tools: [] }` and `provider = new ChatCompletionsCompatibleProvider({ id: "gemini/" + model, model, baseUrl, apiKey })` (note `baseUrl`, and `id` must equal spec.model). Default baseUrl `https://generativelanguage.googleapis.com/v1beta/openai`, default model from `$NS_TRIAGE_MODEL` or `gemini-3.5-flash-lite`. Accept `{ baseURL }` in options as an alias. Read the answer text from the result's `output` / `text` / `finalOutput` / `content` (first string found). Keep the return shape `{ decision, reason, questions, admission }`.
 Accept: `node --test build/accept_t12.mjs`
 
-## T13 test fixes + verifier target-pass rule
-Files: tests/fixer.test.mjs, tests/reporter.test.mjs, verifier/verify.py
-- tests/fixer.test.mjs, test "runTirion spawns fake tirion and returns result": the prompt must name a resource, e.g. `fix CKV_AWS_18 in s3.tf on resource aws_s3_bucket.bucket1`, and set NS_TIRION_PROVIDER/NS_TIRION_MODEL like the test above it. Expected answer stays 'DONE added logging'.
-- tests/reporter.test.mjs, test "publisher requires token": save GH_TOKEN and GITHUB_TOKEN, delete both from process.env before the call, and restore them in finally.
-- verifier/verify.py: after the "target_failed" check, add: if no entry in a_checks has check_id == check_id, resource == resource_target and status == "PASSED", then verdict "FAIL", reason "target check not evaluated as PASSED in after". Same card/print/exit pattern as the checks around it. Change nothing else.
-Accept: `env -u GH_TOKEN -u GITHUB_TOKEN node --test tests/fixer.test.mjs tests/reporter.test.mjs && bash build/accept_t4.sh`
+## T13 (merged into T16; Claude fixed the two broken tests directly)
 
 ## T14 Sonar S8707 path traversal in the verifier (gate is red on these 25 issues)
 Files: verifier/sim.py, verifier/verify.py, verifier/plan_evidence.py
@@ -172,4 +167,25 @@ def pick_out(arg):
 - In verify.py and plan_evidence.py: every sys.argv path goes through `sim.pick` (dirs and unit json) or `sim.pick_out` (output json) at the top of main. Use ONLY the returned values afterwards; never touch sys.argv[...] again. Every later path must be os.path.join / pathlib of those returned values or of tempfile.mkdtemp()/mkstemp() values.
 - Do not change any verdict logic. Do not add NOSONAR or suppressions.
 Accept: `bash build/accept_t3.sh && bash build/accept_t4.sh && python3 -I verifier/verify.py /etc /etc /etc/passwd /tmp/x.json; test $? = 2`
+
+## T15 small correctness fixes (policy, log)
+Files: src/policy.mjs, src/log.mjs
+- policy.mjs: export a new `tableEntry(checkId)` returning `{decision, why, sonar}` (unknown id: `{decision: "ESCALATE", why: "not in policy table", sonar: null}`). Keep tableDecision returning the string. Fix the table names: CKV_AWS_144 is "S3 cross-region replication", CKV_AWS_145 is "S3 KMS default encryption" (not ALB).
+- log.mjs: add the missing `import path from "node:path"` (or `import { dirname } ...`) used by the fallback. Change nothing else.
+Accept: `node --test tests/policy.test.mjs tests/log.test.mjs && node -e 'import("./src/policy.mjs").then(m=>{const e=m.tableEntry("CKV_AWS_18");if(typeof e.why!=="string"||!e.why)process.exit(1)})'`
+
+## T16 verifier output and postcondition
+Files: verifier/verify.py
+- The final printed JSON line and the card must include `failures` (list of strings, every failure reason), `unknowns` (list) and `class` (plan_evidence class or null), besides verdict and reason.
+- Run the CKV_AWS_18 postcondition only when check_id == "CKV_AWS_18", and require an aws_s3_bucket_logging whose `bucket` references THIS unit's bucket (the resource name after "aws_s3_bucket.").
+- After the "target_failed" check: if no a_checks entry has check_id == check_id, resource == resource_target and status == "PASSED", verdict FAIL, reason "target check not evaluated as PASSED in after".
+- Call plan_evidence.py by absolute path: os.path.join(os.path.dirname(os.path.abspath(__file__)), "plan_evidence.py").
+Accept: `bash build/accept_t4.sh && cd / && python3 -I $OLDPWD/verifier/verify.py /etc /etc /etc/passwd /tmp/x.json; test $? = 2`
+
+## T17 reporter reads the real log
+Files: src/reporter.mjs
+- Count outcomes from `kind == "unit_done"` events using `data.outcome` (VERIFIED, REJECTED, ESCALATED, PROPOSE, REFUSE, ESCALATE, FAILED). Restarts survived = number of `boot` events minus 1.
+- MORNING.md lists: each VERIFIED unit (check, resource, commit sha, Tirion session from the matching tirion_receipt); each non-verified unit with its triage reason or last verifier failure; deadline/NOT_REACHED count; quota waits.
+Accept: `node --test tests/reporter.test.mjs`
+(Claude will update tests/reporter.test.mjs with a fixture log before this runs.)
 

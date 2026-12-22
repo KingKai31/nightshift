@@ -25,8 +25,9 @@ $( [ $try -gt 1 ] && printf '\nThe acceptance command failed last time. Output t
   if env -u GEMINI_API_KEY timeout -k 10 900 bash -c "$ACCEPT" > "build/receipts/$SID.accept.txt" 2>&1; then OK=1; break; else OK=0; fi
 done
 [ "$OK" = 1 ] || { echo "$T: acceptance still failing after 3 tries; see build/receipts/$SID.accept.txt"; exit 1; }
-PATCH=$(git diff -- . ':!build/receipts' | sha256sum | cut -d' ' -f1)
-git add -A && git commit -q -m "$T by Tirion ($(${NS_TIRION:-tirion} --version | head -1))
+git add -A
+PATCH=$(git diff --cached -- . ':!build/receipts' | sha256sum | cut -d' ' -f1)  # staged, so new files count (fixed 22 Dec: T1,T3a,T3b,T4,T5,T7a,T8 carry the empty-diff hash e3b0c442...)
+git commit -q -m "$T by Tirion ($(${NS_TIRION:-tirion} --version | head -1))
 
 Tirion-Session: $SID-$try
 Patch-SHA256: $PATCH
