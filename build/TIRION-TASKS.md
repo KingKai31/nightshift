@@ -14,6 +14,7 @@ Accept: `node --test tests/log.test.mjs`
 
 ## T3 plan evidence (Tier B)
 Files: verifier/plan_evidence.py
+Read only this task section; do not open other repo files (keeps tokens under the free-tier limit).
 Write `verifier/plan_evidence.py BEFORE AFTER TARGETS OUT_JSON`. Copy both module dirs to a temp dir, drop providers.tf/backend.tf/versions.tf, add `zz_nightshift_sim.tf` pinning hashicorp/aws 4.67.0 with fake keys, skip_* flags, s3_use_path_style and every service endpoint pointed at a moto_server started on a free 127.0.0.1 port (also the `plain_text_access_keys_provider` alias). Use a CLI config with filesystem_mirror at `$NS_TF_MIRROR` and direct disabled; HTTPS_PROXY set to a dead port; NO_PROXY=127.0.0.1. Steps: init both; validate AFTER (fail → UNKNOWN); dependency closure = managed addresses from a `-refresh=false` targeted plan of AFTER on empty state; apply BEFORE targeting the closure addresses that exist in BEFORE; copy state to AFTER; targeted plan; `show -json`. Class: any delete+create → REPLACEMENT_DETECTED, other delete → DESTRUCTIVE, no change → UNKNOWN, else SAFE_WITHIN_MODEL. Write card JSON with closure, changes (address, actions, replace_paths), plan_summary, sim config sha256, and the note "remote reality not checked". Print one summary JSON line.
 Accept: `bash build/accept_t3.sh` (TerraGoat S3 logging → SAFE_WITHIN_MODEL with 1 create; RDS storage_encrypted → REPLACEMENT_DETECTED)
 
