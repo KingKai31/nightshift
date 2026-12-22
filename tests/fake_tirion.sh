@@ -2,6 +2,7 @@
 # TEST-ONLY stand-in for Tirion so the crew can be exercised without a model key.
 # Never used in a submitted run (the log records the tirion --version string).
 [ "$1" = "--version" ] && { echo "FAKE-TIRION-TEST-ONLY"; exit 0; }
+[ -n "${FAKE_QUOTA_FILE:-}" ] && [ -e "$FAKE_QUOTA_FILE" ] && { echo "RESOURCE_EXHAUSTED: quota exceeded (fake)" >&2; exit 75; }
 while [ $# -gt 0 ]; do case "$1" in -C) WT=$2; shift;; --prompt) P=$2; shift;; --result-file) RF=$2; shift;; esac; shift; done
 F=$(echo "$P" | sed -n 's/^Fix ONE Terraform security finding. File: \(.*\)\.$/\1/p')
 R=$(echo "$P" | sed -n 's/.*on resource aws_s3_bucket\.\([a-zA-Z0-9_-]*\).*/\1/p' | head -1)

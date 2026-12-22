@@ -37,6 +37,18 @@ const gitRaw = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8", st
 const now = () => new Date().toISOString();
 const meta = (k, v) => (v === undefined ? db.prepare("SELECT v FROM meta WHERE k=?").get(k)?.v : db.prepare("INSERT INTO meta(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v").run(k, String(v)));
 
+// ---------- pacing + free-quota waits (a free model's daily cap must not end the night early) ----------
+const MIN_INTERVAL_MS = Number(argv["min-interval"] || 0) * 60_000;   // min gap between units that call Tirion
+const QUOTA_WAIT_MS = Number(process.env.NS_QUOTA_WAIT_MIN || 15) * 60_000;
+const isQuota = (s) => /RESOURCE_EXHAUSTED|\b429\b|quota|rate.?limit|too many requests/i.test(s || "");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function idle(ms, why, fp) { // sleep in <=10 min slices, with a heartbeat so the log shows the crew is alive
+  const until = Math.min(Date.now() + ms, DEADLINE);
+  log.write(why, { fp, until: new Date(until).toISOString() });
+  while (Date.now() < until) { await sleep(Math.min(600_000, until - Date.now())); if (Date.now() < until) log.write("heartbeat", { why, fp }); }
+  return Date.now() < DEADLINE;
+}
+
 // ---------- boot: fencing + recovery ----------
 const lock = db.prepare("SELECT * FROM run_lock WHERE id=1").get();
 if (lock && lock.pid !== process.pid) { try { process.kill(lock.pid, 0); console.error("another Night Lead is alive:", lock.pid); process.exit(3); } catch {} }
@@ -96,11 +108,18 @@ function steps(u) {
     const sessionId = `ns-${u.fp}-g${GEN}-a${k}`;
     const prompt = buildPrompt(unit, t.why, feedback);
     log.write("handoff", { from: k === 1 ? "Triage" : "Verifier", to: "Tirion", fp: u.fp, attempt: k, feedback });
-    const res = await runTirion({ worktree: wt, prompt, sessionId, resultFile: path.join(unitDir, `tirion-a${k}.json`), timeoutSec: Number(process.env.NS_TIRION_TIMEOUT || 600),
-      onSpawn: (pid) => db.prepare("INSERT OR REPLACE INTO children(pid,fp,generation,at) VALUES(?,?,?,?)").run(pid, u.fp, GEN, now()) });
-    db.exec("DELETE FROM children");
-    fenced(); // a taken-over (old) Night Lead must not write after this point
-    const diff = gitRaw(wt, "diff", "--", ".");
+    let res, diff;
+    for (let r = 0; ; r++) {
+      res = await runTirion({ worktree: wt, prompt, sessionId: r ? `${sessionId}-r${r}` : sessionId, resultFile: path.join(unitDir, `tirion-a${k}.json`), timeoutSec: Number(process.env.NS_TIRION_TIMEOUT || 600),
+        onSpawn: (pid) => db.prepare("INSERT OR REPLACE INTO children(pid,fp,generation,at) VALUES(?,?,?,?)").run(pid, u.fp, GEN, now()) });
+      db.exec("DELETE FROM children");
+      fenced(); // a taken-over (old) Night Lead must not write after this point
+      diff = gitRaw(wt, "diff", "--", ".");
+      if (diff || res.exitCode === 0 || !isQuota(res.stderrTail + res.answer)) break;
+      log.write("tirion_quota", { fp: u.fp, attempt: k, sessionId, exitCode: res.exitCode, stderrTail: res.stderrTail.slice(-200) });
+      if (!(await idle(QUOTA_WAIT_MS, "quota_wait", u.fp))) return { result: { skipped: "deadline while waiting for free quota" } };
+      resetWt(start);
+    }
     const receipt = { sessionId, exitCode: res.exitCode, ms: res.ms, answer: res.answer.slice(-600), patchSha: sha256(diff), usage: res.result?.usage ?? res.result?.cost ?? null, stderrTail: res.stderrTail.slice(-400) };
     fs.writeFileSync(path.join(unitDir, `a${k}.diff`), diff);
     log.write("tirion_receipt", { fp: u.fp, attempt: k, ...receipt });
@@ -118,7 +137,14 @@ function steps(u) {
   } });
   return [
     { stepId: "triage", stepKind: "activity", handler: async () => {
-      const r = await triage(unit, snippetOf(u));
+      let r;
+      for (let i = 0; ; i++) {
+        r = await triage(unit, snippetOf(u));
+        if (r.agent || !/triage agent error/.test(r.agentReason) || Date.now() > DEADLINE) break;
+        log.write("triage_retry", { fp: u.fp, try: i + 1, reason: r.agentReason.slice(0, 200) });
+        if (i >= 2 && !isQuota(r.agentReason)) break; // a real error: admit as ESCALATE
+        if (!(await idle(isQuota(r.agentReason) ? (i < 3 ? 60_000 : QUOTA_WAIT_MS) : 30_000, "triage_wait", u.fp))) break;
+      }
       log.write("triage", { fp: u.fp, check: u.check_id, resource: u.resource, ...r, raw: undefined });
       log.write("handoff", { from: "Triage", to: r.final === "AUTOFIX" ? "Tirion" : "Reporter", fp: u.fp, decision: r.final });
       return { result: r };
@@ -159,6 +185,7 @@ function planTarget(u, wt, base) {
 const STEP_IDS = ["triage", "worktree", "attempt_1", "attempt_2", "attempt_3", "commit"];
 const pending = db.prepare("SELECT * FROM units WHERE state NOT IN ('DONE') ORDER BY CASE check_id WHEN 'CKV_AWS_18' THEN 0 ELSE 1 END, fp LIMIT ?").all(MAX_UNITS);
 log.write("dispatch", { pending: pending.length });
+let lastTirionStart = 0;
 for (const u of pending) {
   if (Date.now() > DEADLINE) { log.write("deadline", { left: "NOT_REACHED" }); break; }
   const task = { taskId: `unit-${u.fp}`, epochId: `night-${NIGHT}`, journal };
@@ -174,6 +201,11 @@ for (const u of pending) {
   setUnit(u.fp, { state: state === "FAILED" ? "FAILED" : "DONE", decision: state, attempts: atts.length, commit_sha: res.commit?.sha ?? null,
     card: JSON.stringify({ triage: res.triage, attempts: atts.map((a) => ({ verdict: a.verdict, failures: a.failures, class: a.class, receipt: a.receipt, escalated: a.escalated })), replayed: receipt.steps.filter((s) => s.replayed).map((s) => s.stepId) }) });
   log.write("unit_done", { fp: u.fp, check: u.check_id, resource: u.resource, outcome: state, attempts: atts.length, sha: res.commit?.sha ?? null, epochStatus: receipt.status });
+  if (atts.length && MIN_INTERVAL_MS) { // spread Tirion work over the night so a free daily cap lasts
+    const wait = lastTirionStart + MIN_INTERVAL_MS - Date.now();
+    lastTirionStart = Date.now();
+    if (wait > 0 && !(await idle(wait, "pace", u.fp))) { log.write("deadline", { left: "NOT_REACHED" }); break; }
+  }
 }
 
 writeMorning({ db, W, BASE, BRANCH, log, versions });
