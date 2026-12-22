@@ -17,7 +17,7 @@ $( [ $try -gt 1 ] && printf '\nThe acceptance command failed last time. Output t
     -C "$ROOT" --prompt "$PROMPT" --format result-json --result-file "build/receipts/$SID-$try.json" \
     --prompt-permission-mode fail-on-ask --shell-sandbox required --no-subagents --max-model-requests 60 --timeout 1200 \
     --deny-tool webfetch --deny-tool shell --deny-tool write_stdin --deny-tool 'cargo_*' --session-id "$SID-$try" || true
-  if bash -c "$ACCEPT" > "build/receipts/$SID.accept.txt" 2>&1; then OK=1; break; else OK=0; fi
+  if env -u GEMINI_API_KEY timeout -k 10 900 bash -c "$ACCEPT" > "build/receipts/$SID.accept.txt" 2>&1; then OK=1; break; else OK=0; fi
 done
 [ "$OK" = 1 ] || { echo "$T: acceptance still failing after 3 tries; see build/receipts/$SID.accept.txt"; exit 1; }
 PATCH=$(git diff -- . ':!build/receipts' | sha256sum | cut -d' ' -f1)
