@@ -4,7 +4,7 @@
   "description": "Omega night crew that fixes Terraform security findings with Tirion and proves each fix",
   "scripts": {
     "night": "node --no-warnings src/night.mjs",
-    "test": "node --test tests/*.test.mjs tests/log.test.mjs"
+    "test": "node --test tests/*.test.mjs tests/log.test.mjs tests/fixer.test.mjs"
   },
   "license": "MIT",
   "dependencies": {

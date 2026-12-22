@@ -1,0 +1,56 @@
+import test from 'node:test';
+import assert from 'node:assert';
+import { buildPrompt, runTirion } from '../src/fixer.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+
+test('buildPrompt constructs prompt correctly', () => {
+  const unit = {
+    check: 'CKV_AWS_18',
+    file: 'terraform/aws/s3.tf',
+    resource: 'aws_s3_bucket.bucket1',
+    code: 'resource "aws_s3_bucket" "bucket1" {}'
+  };
+  const prompt = buildPrompt(unit, 'logging via new aws_s3_bucket_logging', 'some feedback');
+  assert.ok(prompt.includes('CKV_AWS_18'));
+  assert.ok(prompt.includes('terraform/aws/s3.tf'));
+  assert.ok(prompt.includes('aws_s3_bucket.bucket1'));
+  assert.ok(prompt.includes('logging via new aws_s3_bucket_logging'));
+  assert.ok(prompt.includes('some feedback'));
+});
+
+test('runTirion spawns fake tirion and returns result', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'tirion-test-'));
+  const worktree = path.join(tmpDir, 'repo');
+  fs.mkdirSync(worktree, { recursive: true });
+  fs.writeFileSync(path.join(worktree, 's3.tf'), 'resource "aws_s3_bucket" "bucket1" {}\n');
+
+  const resultFile = path.join(tmpDir, 'result.json');
+  const fakeTirionPath = path.resolve('tests/fake_tirion.sh');
+
+  // Set process.env.NS_TIRION to fake tirion script
+  const oldNsTirion = process.env.NS_TIRION;
+  process.env.NS_TIRION = fakeTirionPath;
+
+  try {
+    const res = await runTirion({
+      worktree,
+      prompt: 'Fix ONE Terraform security finding. File: s3.tf. on resource aws_s3_bucket.bucket1',
+      sessionId: 'test-session-123',
+      resultFile,
+      timeoutSec: 10
+    });
+
+    assert.strictEqual(res.exitCode, 0);
+    assert.deepStrictEqual(res.parsed, { answer: 'DONE added logging' });
+    assert.strictEqual(res.answer, 'DONE added logging');
+  } finally {
+    if (oldNsTirion !== undefined) {
+      process.env.NS_TIRION = oldNsTirion;
+    } else {
+      delete process.env.NS_TIRION;
+    }
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
