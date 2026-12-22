@@ -2,9 +2,15 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 
 export function buildPrompt(unit, tableWhy, feedback) {
-  let prompt = `Fix ONE Terraform security finding. File: ${unit.file}. Check: ${unit.check} on resource ${unit.resource}. Guidance: ${tableWhy}.`;
+  let prompt = `Fix ONE Terraform security finding. File: ${unit.file}. Check: ${unit.check} on resource ${unit.resource}. Guidance: ${tableWhy}.
+
+edit only the unit's file; no skip/ignore/NOSONAR comments, no lifecycle blocks, no count = 0, no moved/import/removed blocks, no null_resource, no dynamic blocks, no placeholder values; do not delete or rename resources; prefer a new standalone AWS provider v4 resource and reuse existing resources (e.g. an existing log bucket); you have no shell; reply DONE <change> or, if it can't be done safely, change nothing and reply ESCALATE <reason>.`;
   if (feedback) {
-    prompt += ` Previous attempt failed with feedback: ${feedback}`;
+    if (Array.isArray(feedback)) {
+      prompt += `\n\nThe independent Verifier REJECTED your previous attempt: ${feedback.join('\n')}`;
+    } else {
+      prompt += ` Previous attempt failed with feedback: ${feedback}`;
+    }
   }
   return prompt;
 }
@@ -12,14 +18,23 @@ export function buildPrompt(unit, tableWhy, feedback) {
 export function runTirion({ worktree, prompt, sessionId, resultFile, onSpawn, timeoutSec = 300 }) {
   return new Promise((resolve) => {
     const tirionBin = process.env.NS_TIRION || 'tirion';
-    const args = [
+    const args = [];
+
+    if (process.env.NS_TIRION_PROVIDER) {
+      args.push('--build-provider-profile', process.env.NS_TIRION_PROVIDER);
+    }
+    if (process.env.NS_TIRION_MODEL) {
+      args.push('--build-base-model', process.env.NS_TIRION_MODEL);
+    }
+
+    args.push(
       '--prompt', prompt,
       '--format', 'result-json',
       '--result-file', resultFile,
       '--prompt-permission-mode', 'fail-on-ask',
       '--shell-sandbox', 'required',
       '--no-subagents',
-      '--max-model-requests', '50',
+      '--max-model-requests', process.env.NS_TIRION_MAX_REQ || '30',
       '--timeout', String(timeoutSec),
       '--deny-tool', 'webfetch',
       '--deny-tool', 'shell',
@@ -27,7 +42,7 @@ export function runTirion({ worktree, prompt, sessionId, resultFile, onSpawn, ti
       '--deny-tool', 'cargo_*',
       '--session-id', sessionId,
       '-C', worktree
-    ];
+    );
 
     const startTime = Date.now();
     const child = spawn(tirionBin, args, {
