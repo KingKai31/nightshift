@@ -61,3 +61,8 @@ Accept: `node --test tests/log.test.mjs`
 Files: scripts/verify_log.py tests/log.test.mjs
 Sonar still reports S8707 at scripts/verify_log.py: the argv path still flows into open(). Break the taint: after the existing realpath/root check, never open the argv string. Instead walk the allowed root with `os.scandir` (recursively if the file is in a subfolder) and open the `DirEntry.path` whose realpath equals the checked path; if none matches, exit 2. Behaviour and tests otherwise unchanged.
 Accept: `node --test tests/log.test.mjs`
+
+## T11 one safe path helper for the verifier (Sonar S8707/S8705)
+Files: verifier/sim.py verifier/verify.py verifier/plan_evidence.py
+Sonar flags every command-line path in verifier/verify.py and verifier/plan_evidence.py (S8707 path traversal, S8705). Add to verifier/sim.py `safe_dir(arg)` and `safe_out(arg)`: resolve with realpath; allowed roots are the system temp dir, `$NS_WORK_ROOT` and `$HOME/ns` (only those that exist); reject anything else with exit 2; return a path rebuilt from the allowed root (`os.path.join(root, os.path.relpath(real, root))`) after confirming with `os.scandir` that each component exists (for safe_out: that the parent exists). In verify.py and plan_evidence.py, pass every sys.argv path through these helpers once at the top and use only the returned values. Subprocess calls keep list form (no shell). Behaviour otherwise unchanged.
+Accept: `bash build/accept_t3.sh && bash build/accept_t4.sh`
