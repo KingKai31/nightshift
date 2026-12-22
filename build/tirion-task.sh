@@ -9,7 +9,7 @@ RULES=$(awk '/^Rules for every task/{print;exit}' build/TIRION-TASKS.md)
 ACCEPT=$(echo "$SPEC" | sed -n 's/^Accept: `\(.*\)`.*/\1/p')
 FILES=$(echo "$SPEC" | sed -n 's/^Files: //p')
 SID="build-$T-$(date -u +%Y%m%dT%H%M%S)"; mkdir -p build/receipts
-for try in 1 2 3; do
+for try in $(seq 1 "${NS_TRIES:-3}"); do
   [ $try -gt 1 ] && sleep ${NS_TRY_PAUSE:-90}  # free-tier tokens-per-minute window
   PROMPT="$RULES
 
