@@ -7,6 +7,7 @@ SPEC=$(awk -v t="## $T " 'index($0,t)==1{p=1;print;next} /^## T[0-9]/{p=0} p' bu
 [ -n "$SPEC" ] || { echo "no task $T"; exit 2; }
 RULES=$(awk '/^Rules for every task/{print;exit}' build/TIRION-TASKS.md)
 ACCEPT=$(echo "$SPEC" | sed -n 's/^Accept: `\(.*\)`.*/\1/p')
+FILES=$(echo "$SPEC" | sed -n 's/^Files: //p'); WRITES=(); for f in $FILES; do WRITES+=(--writes-in "$f"); done
 SID="build-$T-$(date -u +%Y%m%dT%H%M%S)"; mkdir -p build/receipts
 for try in 1 2 3; do
   PROMPT="$RULES
@@ -15,8 +16,11 @@ $SPEC
 $( [ $try -gt 1 ] && printf '\nThe acceptance command failed last time. Output tail:\n%s\nFix the code so it passes.' "$(tail -c 3000 build/receipts/$SID.accept.txt)" || true)"
   timeout -k 10 1260 "${NS_TIRION:-tirion}" ${NS_TIRION_PROVIDER:+--build-provider-profile $NS_TIRION_PROVIDER} ${NS_TIRION_MODEL:+--build-base-model $NS_TIRION_MODEL} \
     -C "$ROOT" --prompt "$PROMPT" --format result-json --result-file "build/receipts/$SID-$try.json" \
-    --prompt-permission-mode fail-on-ask --shell-sandbox required --no-subagents --max-model-requests 60 --timeout 1200 \
-    --deny-tool webfetch --deny-tool shell --deny-tool write_stdin --deny-tool 'cargo_*' --session-id "$SID-$try" || true
+    --prompt-permission-mode fail-on-ask --shell-sandbox required --no-subagents --max-model-requests 40 --timeout 1200 \
+    --deny-tool webfetch --deny-tool shell --deny-tool write_stdin --deny-tool 'cargo_*' "${WRITES[@]}" --session-id "$SID-$try" || true
+  # scope guard: anything outside Files: is reverted and counts as a failed try
+  OUT=$(git status --porcelain --untracked-files=all | awk '{print $2}' | grep -v '^build/receipts/' | while read -r p; do ok=0; for f in $FILES; do case "$p" in "$f"|"$f"*) ok=1;; esac; done; [ $ok = 1 ] || echo "$p"; done)
+  if [ -n "$OUT" ]; then echo "$OUT" | while read -r p; do git checkout -q -- "$p" 2>/dev/null || rm -rf -- "$p"; done; echo "scope violation: $OUT" > "build/receipts/$SID.accept.txt"; OK=0; continue; fi
   if env -u GEMINI_API_KEY timeout -k 10 900 bash -c "$ACCEPT" > "build/receipts/$SID.accept.txt" 2>&1; then OK=1; break; else OK=0; fi
 done
 [ "$OK" = 1 ] || { echo "$T: acceptance still failing after 3 tries; see build/receipts/$SID.accept.txt"; exit 1; }
