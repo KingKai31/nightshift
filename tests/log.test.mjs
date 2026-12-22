@@ -7,7 +7,7 @@ import { ChainLog } from '../src/log.mjs';
 
 test('ChainLog basic write, verify script, and tamper detection', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'chainlog-'));
-  const logFile = path.join(tmpDir, 'test.log');
+  const logFile = path.join(tmpDir, 'test.jsonl');
 
   const logger = new ChainLog(logFile);
   logger.write('info', { message: 'hello world', token: 'secret-token-123' });
@@ -24,7 +24,7 @@ test('ChainLog basic write, verify script, and tamper detection', async () => {
   const pythonScript = path.resolve('scripts/verify_log.py');
   
   fs.chmodSync(pythonScript, 0o755);
-  const out = execSync(`python3 ${pythonScript} ${logFile}`).toString();
+  const out = execSync(`python3 ${pythonScript} ${logFile}`, { env: { ...process.env, NS_LOG_ROOT: tmpDir } }).toString();
   assert.match(out, /OK 3 records, head/);
 
   // Tamper with one byte in the file
@@ -36,12 +36,27 @@ test('ChainLog basic write, verify script, and tamper detection', async () => {
   // Expect python verification to fail
   let failed = false;
   try {
-    execSync(`python3 ${pythonScript} ${logFile}`, { stdio: 'pipe' });
+    execSync(`python3 ${pythonScript} ${logFile}`, { env: { ...process.env, NS_LOG_ROOT: tmpDir }, stdio: 'pipe' });
   } catch (err) {
     failed = true;
   }
   assert.strictEqual(failed, true);
 
+  // Test path outside allowed roots exits 2
+  let outsideFailed = false;
+  let exitCode = 0;
+  const outsideFile = path.join(os.tmpdir(), 'outside.jsonl');
+  fs.writeFileSync(outsideFile, '{"seq":1}\n');
+  try {
+    execSync(`python3 ${pythonScript} ${outsideFile}`, { env: { ...process.env, NS_LOG_ROOT: tmpDir }, stdio: 'pipe' });
+  } catch (err) {
+    outsideFailed = true;
+    exitCode = err.status;
+  }
+  assert.strictEqual(outsideFailed, true);
+  assert.strictEqual(exitCode, 2);
+
   // Cleanup
   fs.rmSync(tmpDir, { recursive: true, force: true });
+  try { fs.unlinkSync(outsideFile); } catch {}
 });

@@ -2,10 +2,43 @@
 import sys
 import json
 import hashlib
+import os
 
 def verify_log(filepath):
+    # Security check for path traversal (Sonar pythonsecurity:S8707)
     try:
-        with open(filepath, 'r', encoding='utf-8') as f:
+        real_path = os.path.realpath(filepath)
+    except Exception as e:
+        print(f"Error resolving path: {e}", file=sys.stderr)
+        sys.exit(2)
+
+    if not os.path.isfile(real_path) or not real_path.endswith('.jsonl'):
+        print(f"Error: Path must be a regular file ending in .jsonl", file=sys.stderr)
+        sys.exit(2)
+
+    cwd = os.path.realpath(os.getcwd())
+    log_root = os.environ.get('NS_LOG_ROOT')
+    allowed_roots = [cwd]
+    if log_root:
+        allowed_roots.append(os.path.realpath(log_root))
+
+    allowed = False
+    for root in allowed_roots:
+        # Check if real_path is inside root (using commonprefix or relpath)
+        try:
+            rel = os.path.relpath(real_path, root)
+            if not rel.startswith('..') and rel != '..':
+                allowed = True
+                break
+        except Exception:
+            pass
+
+    if not allowed:
+        print(f"Error: Path is outside allowed roots", file=sys.stderr)
+        sys.exit(2)
+
+    try:
+        with open(real_path, 'r', encoding='utf-8') as f:
             lines = f.readlines()
     except Exception as e:
         print(f"Error opening file: {e}", file=sys.stderr)
