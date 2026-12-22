@@ -1,0 +1,22 @@
+TAP version 13
+# Subtest: S3 logging: model says AUTOFIX and policy keeps it
+ok 1 - S3 logging: model says AUTOFIX and policy keeps it
+  ---
+  duration_ms: 73.244835
+  type: 'test'
+  ...
+# Subtest: RDS encryption: model says AUTOFIX, policy tightens to PROPOSE
+ok 2 - RDS encryption: model says AUTOFIX, policy tightens to PROPOSE
+  ---
+  duration_ms: 10.543707
+  type: 'test'
+  ...
+1..2
+# tests 2
+# suites 0
+# pass 2
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2163.084409

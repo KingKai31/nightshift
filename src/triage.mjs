@@ -1,10 +1,10 @@
 import { runAgent, ChatCompletionsCompatibleProvider } from '@future-agi/omega-core';
 import { admit } from './policy.mjs';
 
-export async function runTriage(unit, { apiKey, baseURL, model } = {}) {
+export async function runTriage(unit, { apiKey, baseURL, model, ...rest } = {}) {
   const key = apiKey || process.env.GEMINI_API_KEY;
-  const base = baseURL || process.env.NS_TRIAGE_BASE || 'https://api.openai.com/v1';
-  const mod = model || process.env.NS_TRIAGE_MODEL || 'gpt-4o';
+  const base = baseURL || rest.baseURL || rest.baseUrl || process.env.NS_TRIAGE_BASE || 'https://generativelanguage.googleapis.com/v1beta/openai';
+  const mod = model || process.env.NS_TRIAGE_MODEL || 'gemini-3.5-flash-lite';
 
   if (!key) {
     return {
@@ -15,28 +15,34 @@ export async function runTriage(unit, { apiKey, baseURL, model } = {}) {
   }
 
   try {
+    const providerId = 'gemini/' + mod;
     const provider = new ChatCompletionsCompatibleProvider({
-      apiKey: key,
-      baseURL: base,
-      model: mod
+      id: providerId,
+      model: mod,
+      baseUrl: base,
+      apiKey: key
     });
 
-    const agentResponse = await runAgent(provider, {
-      messages: [
-        {
-          role: 'system',
-          content: 'You are a security triage agent for Terraform checks. Return valid JSON with keys: decision (AUTOFIX, PROPOSE, ESCALATE, REFUSE), reason, questions (array of strings).'
-        },
-        {
-          role: 'user',
-          content: `Triage this finding:\nCheck: ${unit.check}\nResource: ${unit.resource}\nFile: ${unit.file}\nCode:\n${unit.code || ''}`
-        }
-      ]
-    });
+    const spec = {
+      name: 'Triage',
+      instructions: 'You are a security triage agent for Terraform checks. Return valid JSON with keys: decision (AUTOFIX, PROPOSE, ESCALATE, REFUSE), reason, questions (array of strings).',
+      model: providerId,
+      tools: []
+    };
+
+    const input = `Triage this finding:\nCheck: ${unit.check}\nResource: ${unit.resource}\nFile: ${unit.file}\nCode:\n${unit.code || ''}`;
+
+    const agentResponse = await runAgent(spec, input, { providers: [provider], maxTurns: 1 });
 
     let text = '';
     if (typeof agentResponse === 'string') {
       text = agentResponse;
+    } else if (agentResponse && typeof agentResponse.output === 'string') {
+      text = agentResponse.output;
+    } else if (agentResponse && typeof agentResponse.text === 'string') {
+      text = agentResponse.text;
+    } else if (agentResponse && typeof agentResponse.finalOutput === 'string') {
+      text = agentResponse.finalOutput;
     } else if (agentResponse && typeof agentResponse.content === 'string') {
       text = agentResponse.content;
     } else {
@@ -72,3 +78,4 @@ export async function runTriage(unit, { apiKey, baseURL, model } = {}) {
     };
   }
 }
+
