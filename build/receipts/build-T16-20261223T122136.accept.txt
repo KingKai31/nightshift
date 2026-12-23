@@ -1,0 +1,2 @@
+ACCEPT_T4_OK
+Error: path /etc (resolved to /etc) is outside allowed roots: ['/tmp', '/home/anannya/ns']

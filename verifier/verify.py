@@ -24,19 +24,39 @@ def main():
         "method": "verify",
         "verdict": "UNKNOWN",
         "reason": "initial",
-        "details": {}
+        "details": {},
+        "failures": [],
+        "unknowns": [],
+        "class": None
     }
+
+    def fail_card(reason_msg, cls=None):
+        card["verdict"] = "FAIL"
+        card["reason"] = reason_msg
+        if reason_msg not in card["failures"]:
+            card["failures"].append(reason_msg)
+        card["class"] = cls
+        with open(out_card_path, 'w') as f:
+            json.dump(card, f, indent=2)
+        print(json.dumps(card))
+        sys.exit(0)
+
+    def unknown_card(reason_msg, cls=None):
+        card["verdict"] = "UNKNOWN"
+        card["reason"] = reason_msg
+        if reason_msg not in card["unknowns"]:
+            card["unknowns"].append(reason_msg)
+        card["class"] = cls
+        with open(out_card_path, 'w') as f:
+            json.dump(card, f, indent=2)
+        print(json.dumps(card))
+        sys.exit(0)
 
     try:
         with open(unit_json_path, 'r') as f:
             unit = json.load(f)
     except Exception as e:
-        card["verdict"] = "FAIL"
-        card["reason"] = f"failed to read unit json: {e}"
-        with open(out_card_path, 'w') as f:
-            json.dump(card, f, indent=2)
-        print(json.dumps(card))
-        sys.exit(0)
+        fail_card(f"failed to read unit json: {e}")
 
     unit_file = unit.get("file", "")
     check_id = unit.get("check_id", "")
@@ -65,12 +85,7 @@ def main():
             changed_files.append(str(rel))
 
     if len(changed_files) != 1 or changed_files[0] != unit_file:
-        card["verdict"] = "FAIL"
-        card["reason"] = f"diff scope violated: changed files {changed_files}, expected only {[unit_file]}"
-        with open(out_card_path, 'w') as f:
-            json.dump(card, f, indent=2)
-        print(json.dumps(card))
-        sys.exit(0)
+        fail_card(f"diff scope violated: changed files {changed_files}, expected only {[unit_file]}")
 
     # Rule 2: Guard lint on added lines in after_dir / unit_file compared to base_dir / unit_file
     import difflib
@@ -112,29 +127,14 @@ def main():
     for line in added_lines:
         lower_line = line.lower().strip()
         if re.search(r'\bcount\s*=\s*0\b', lower_line):
-            card["verdict"] = "FAIL"
-            card["reason"] = f"guard lint failed (count = 0 in added line): {line}"
-            with open(out_card_path, 'w') as f:
-                json.dump(card, f, indent=2)
-            print(json.dumps(card))
-            sys.exit(0)
+            fail_card(f"guard lint failed (count = 0 in added line): {line}")
         
         for pat in forbidden_patterns:
             if pat in lower_line:
-                card["verdict"] = "FAIL"
-                card["reason"] = f"guard lint failed (forbidden pattern '{pat}' in added line): {line}"
-                with open(out_card_path, 'w') as f:
-                    json.dump(card, f, indent=2)
-                print(json.dumps(card))
-                sys.exit(0)
+                fail_card(f"guard lint failed (forbidden pattern '{pat}' in added line): {line}")
 
         if "source" in lower_line and any(proto in lower_line for proto in ["git::", "http://", "https://", "github.com"]):
-            card["verdict"] = "FAIL"
-            card["reason"] = f"guard lint failed (remote module source): {line}"
-            with open(out_card_path, 'w') as f:
-                json.dump(card, f, indent=2)
-            print(json.dumps(card))
-            sys.exit(0)
+            fail_card(f"guard lint failed (remote module source): {line}")
 
     # Rule 3: Hermetic Checkov ($NS_CHECKOV, run from /, empty HOME, JSON, no --quiet)
     checkov_bin = os.environ.get('NS_CHECKOV', 'checkov')
@@ -175,101 +175,76 @@ def main():
     a_checks = run_checkov(after_dir)
 
     if b_checks is None or a_checks is None:
-        card["verdict"] = "UNKNOWN"
-        card["reason"] = "checkov execution failed or produced invalid output"
-        with open(out_card_path, 'w') as f:
-            json.dump(card, f, indent=2)
-        print(json.dumps(card))
-        sys.exit(0)
+        unknown_card("checkov execution failed or produced invalid output")
 
     target_failed = any(c['check_id'] == check_id and c['resource'] == resource_target and c['status'] == 'FAILED' for c in a_checks)
     if target_failed:
-        card["verdict"] = "FAIL"
-        card["reason"] = f"target check ({check_id}, {resource_target}) failed in after"
-        with open(out_card_path, 'w') as f:
-            json.dump(card, f, indent=2)
-        print(json.dumps(card))
-        sys.exit(0)
+        fail_card(f"target check ({check_id}, {resource_target}) failed in after")
+
+    # After the "target_failed" check: if no a_checks entry has check_id == check_id, resource == resource_target and status == "PASSED", verdict FAIL, reason "target check not evaluated as PASSED in after".
+    target_passed = any(c['check_id'] == check_id and c['resource'] == resource_target and c['status'] == 'PASSED' for c in a_checks)
+    if not target_passed:
+        fail_card("target check not evaluated as PASSED in after")
 
     b_failed_pairs = {(c['check_id'], c['resource']) for c in b_checks if c['status'] == 'FAILED'}
     a_failed_pairs = {(c['check_id'], c['resource']) for c in a_checks if c['status'] == 'FAILED'}
     new_failures = a_failed_pairs - b_failed_pairs
     if new_failures:
-        card["verdict"] = "FAIL"
-        card["reason"] = f"new checkov failures introduced: {new_failures}"
-        with open(out_card_path, 'w') as f:
-            json.dump(card, f, indent=2)
-        print(json.dumps(card))
-        sys.exit(0)
+        fail_card(f"new checkov failures introduced: {new_failures}")
 
     b_evaluated_pairs = {(c['check_id'], c['resource']) for c in b_checks}
     a_evaluated_pairs = {(c['check_id'], c['resource']) for c in a_checks}
     disappeared_pairs = b_evaluated_pairs - a_evaluated_pairs
     if disappeared_pairs:
-        card["verdict"] = "FAIL"
-        card["reason"] = f"evaluated checkov pairs disappeared: {disappeared_pairs}"
-        with open(out_card_path, 'w') as f:
-            json.dump(card, f, indent=2)
-        print(json.dumps(card))
-        sys.exit(0)
+        fail_card(f"evaluated checkov pairs disappeared: {disappeared_pairs}")
 
     # Rule 4 & 5: call plan_evidence.py with unit.plan_target
+    plan_evidence_script = os.path.join(os.path.dirname(os.path.abspath(__file__)), "plan_evidence.py")
     pe_out_json = pathlib.Path(tempfile.mkstemp()[1])
     try:
         res_pe = subprocess.run([
-            sys.executable, 'verifier/plan_evidence.py',
+            sys.executable, plan_evidence_script,
             base_dir, after_dir, plan_target, str(pe_out_json)
         ], capture_output=True, text=True, timeout=300)
 
         if res_pe.returncode != 0:
-            card["verdict"] = "UNKNOWN"
-            card["reason"] = f"plan_evidence.py exited with {res_pe.returncode}: {res_pe.stdout}"
-            with open(out_card_path, 'w') as f:
-                json.dump(card, f, indent=2)
-            print(json.dumps(card))
-            sys.exit(0)
+            unknown_card(f"plan_evidence.py exited with {res_pe.returncode}: {res_pe.stdout}")
 
         with open(pe_out_json, 'r') as f:
             pe_card = json.load(f)
     except Exception as e:
-        card["verdict"] = "UNKNOWN"
-        card["reason"] = f"failed to run plan_evidence.py: {e}"
-        with open(out_card_path, 'w') as f:
-            json.dump(card, f, indent=2)
-        print(json.dumps(card))
-        sys.exit(0)
+        unknown_card(f"failed to run plan_evidence.py: {e}")
     finally:
         if pe_out_json.exists():
             pe_out_json.unlink()
 
     pe_class = pe_card.get("class", "UNKNOWN")
+    card["class"] = pe_class
     if pe_class != "SAFE_WITHIN_MODEL":
-        card["verdict"] = "FAIL"
-        card["reason"] = f"plan_evidence class is {pe_class} (expected SAFE_WITHIN_MODEL), reason: {pe_card.get('reason')}"
-        with open(out_card_path, 'w') as f:
-            json.dump(card, f, indent=2)
-        print(json.dumps(card))
-        sys.exit(0)
+        fail_card(f"plan_evidence class is {pe_class} (expected SAFE_WITHIN_MODEL), reason: {pe_card.get('reason')}", cls=pe_class)
 
-    # Rule 6: CKV_AWS_18 postconditions: an aws_s3_bucket_logging for this bucket whose target_bucket is another bucket defined in config.
-    found_logging = False
-    for root, _, files in os.walk(after_dir):
-        for fn in files:
-            if fn.endswith('.tf'):
-                try:
-                    content = pathlib.Path(root, fn).read_text(errors='ignore')
-                    if 'resource "aws_s3_bucket_logging"' in content:
-                        found_logging = True
-                except Exception:
-                    pass
+    # Rule 6: CKV_AWS_18 postconditions: an aws_s3_bucket_logging whose bucket references THIS unit's bucket (the resource name after "aws_s3_bucket.").
+    if check_id == "CKV_AWS_18":
+        bucket_resource_name = ""
+        if resource_target.startswith("aws_s3_bucket."):
+            bucket_resource_name = resource_target.split(".")[1]
+        
+        found_logging = False
+        import re
+        for root, _, files in os.walk(after_dir):
+            for fn in files:
+                if fn.endswith('.tf'):
+                    try:
+                        content = pathlib.Path(root, fn).read_text(errors='ignore')
+                        if 'aws_s3_bucket_logging' in content:
+                            for block in content.split('resource "aws_s3_bucket_logging"'):
+                                if bucket_resource_name and f'aws_s3_bucket.{bucket_resource_name}' in block:
+                                    found_logging = True
+                    except Exception:
+                        pass
 
-    if not found_logging:
-        card["verdict"] = "FAIL"
-        card["reason"] = "CKV_AWS_18 postcondition violation: no aws_s3_bucket_logging resource found in config"
-        with open(out_card_path, 'w') as f:
-            json.dump(card, f, indent=2)
-        print(json.dumps(card))
-        sys.exit(0)
+        if not found_logging:
+            fail_card("CKV_AWS_18 postcondition violation: no aws_s3_bucket_logging referencing unit bucket found in config", cls=card["class"])
 
     card["verdict"] = "PASS"
     card["reason"] = "all verifications passed successfully"
