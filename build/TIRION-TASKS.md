@@ -169,8 +169,8 @@ def pick_out(arg):
 Accept: `bash build/accept_t3.sh && bash build/accept_t4.sh && python3 -I verifier/verify.py /etc /etc /etc/passwd /tmp/x.json; test $? = 2`
 
 ## T15 small correctness fixes (policy, log)
-Files: src/policy.mjs, src/log.mjs
-- policy.mjs: export a new `tableEntry(checkId)` returning `{decision, why, sonar}` (unknown id: `{decision: "ESCALATE", why: "not in policy table", sonar: null}`). Keep tableDecision returning the string. Fix the table names: CKV_AWS_144 is "S3 cross-region replication", CKV_AWS_145 is "S3 KMS default encryption" (not ALB).
+Files: src/policy.mjs, src/log.mjs, policy/policy.json
+- policy.mjs: export a new `tableEntry(checkId)` returning `{decision, why, sonar}` (unknown id: `{decision: "ESCALATE", why: "not in policy table", sonar: null}`). Keep tableDecision returning the string. Fix the table names: CKV_AWS_144 is "S3 cross-region replication", CKV_AWS_145 is "S3 KMS default encryption" (not ALB). The names live in policy/policy.json (and the TABLE in policy.mjs if it has them): fix them there. Do not edit tests.
 - log.mjs: add the missing `import path from "node:path"` (or `import { dirname } ...`) used by the fallback. Change nothing else.
 Accept: `node --test tests/policy.test.mjs tests/log.test.mjs && node -e 'import("./src/policy.mjs").then(m=>{const e=m.tableEntry("CKV_AWS_18");if(typeof e.why!=="string"||!e.why)process.exit(1)})'`
 
