@@ -1,0 +1,5 @@
+T14A2_OK
+{"class": "SAFE_WITHIN_MODEL", "reason": "safe non-destructive changes within model", "summary": {"create": 1, "update": 0, "delete": 0}}
+{"class": "REPLACEMENT_DETECTED", "reason": "resource replacement detected in plan", "summary": {"create": 1, "update": 1, "delete": 1}}
+ACCEPT_T3_OK
+ACCEPT_T4_OK

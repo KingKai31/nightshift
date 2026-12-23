@@ -214,46 +214,44 @@ def pick(arg):
         print(f"Error: path {arg} (resolved to {real}) is outside allowed roots: {roots}", file=sys.stderr)
         sys.exit(2)
         
-    curr = matched_root
+    cur = matched_root
     if rel != '.':
         parts = rel.split(os.sep)
-        for p in parts:
-            if not p or p == '.':
+        for part in parts:
+            if not part or part == '.':
                 continue
-            if p == '..':
+            if part == '..':
                 print(f"Error: path traversal '..' in {arg}", file=sys.stderr)
                 sys.exit(2)
             try:
                 found = False
-                with os.scandir(curr) as it:
-                    for entry in it:
-                        if entry.name == p:
+                nxt = None
+                with os.scandir(cur) as it:
+                    for e in it:
+                        if e.name == part:
                             found = True
+                            nxt = e.path
                             break
-                if not found:
-                    print(f"Error: path component {p} in {arg} does not exist under {curr}", file=sys.stderr)
+                if not found or nxt is None:
+                    print(f"Error: path component {part} in {arg} does not exist under {cur}", file=sys.stderr)
                     sys.exit(2)
-                curr = os.path.join(curr, p)
+                cur = nxt
             except Exception as e:
-                print(f"Error scanning {curr}: {e}", file=sys.stderr)
+                print(f"Error scanning {cur}: {e}", file=sys.stderr)
                 sys.exit(2)
                 
-    rebuilt = os.path.join(matched_root, rel) if rel != '.' else matched_root
-    return rebuilt
+    return cur
 
 def pick_out(arg):
     if not isinstance(arg, str):
         print(f"Error: path argument is not a string: {arg}", file=sys.stderr)
         sys.exit(2)
     try:
-        abs_path = os.path.abspath(arg)
-        parent_dir = os.path.dirname(abs_path)
-        parent_safe = pick(parent_dir)
-        basename = os.path.basename(abs_path)
-        if not basename or basename == '.' or basename == '..':
+        m = re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", os.path.basename(arg))
+        if m is None:
             print(f"Error: invalid output filename {arg}", file=sys.stderr)
             sys.exit(2)
-        return abs_path
+        return os.path.join(pick(os.path.dirname(os.path.abspath(arg))), m.group(0))
     except SystemExit:
         raise
     except Exception as e:
