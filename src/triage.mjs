@@ -5,10 +5,10 @@ import { admit, tableDecision } from "./policy.mjs";
 const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/openai";
 
 export function triageModel() {
-  const key = process.env.GEMINI_API_KEY;
+  const key = process.env.NS_TRIAGE_KEY || process.env.GEMINI_API_KEY; // separate key so triage can use another free provider (e.g. Groq)
   if (!key) return null;
   const model = process.env.NS_TRIAGE_MODEL || "gemini-2.5-flash";
-  return new ChatCompletionsCompatibleProvider({ id: `gemini/${model}`, model, baseUrl: process.env.NS_TRIAGE_BASE || GEMINI_BASE, apiKey: key, totalTimeoutMs: 120_000 });
+  return new ChatCompletionsCompatibleProvider({ id: `triage/${model}`, model, baseUrl: process.env.NS_TRIAGE_BASE || GEMINI_BASE, apiKey: key, totalTimeoutMs: 120_000 });
 }
 
 const INSTRUCTIONS = `You are the Triage agent of a night crew that fixes Terraform security findings.
