@@ -87,6 +87,7 @@ scout();
 
 // ---------- per-unit epoch ----------
 const setUnit = (fp, fields) => { fenced(); const k = Object.keys(fields); db.prepare(`UPDATE units SET ${k.map((x) => x + "=?").join(",")}, updated_at=? WHERE fp=?`).run(...k.map((x) => fields[x]), now(), fp); };
+let _mres; const moduleResources = () => _mres ??= fs.readdirSync(path.join(REPO, MODULE)).filter((f) => f.endsWith(".tf")).flatMap((f) => [...fs.readFileSync(path.join(REPO, MODULE, f), "utf8").matchAll(/^resource\s+"([^"]+)"\s+"([^"]+)"/gm)].map((m) => `${m[1]}.${m[2]}`)).join(", ");
 const snippetOf = (u) => { const [a, b] = JSON.parse(u.lines); return fs.readFileSync(path.join(REPO, MODULE, u.file), "utf8").split("\n").slice(a - 1, b).join("\n"); };
 
 function steps(u) {
@@ -139,7 +140,7 @@ function steps(u) {
     { stepId: "triage", stepKind: "activity", handler: async () => {
       let r;
       for (let i = 0; ; i++) {
-        r = await triage(unit, snippetOf(u));
+        r = await triage(unit, snippetOf(u) + "\n\nOther resources already defined in this module (reusable, e.g. an existing log bucket or KMS key; reusing one is not a design decision):\n" + moduleResources().slice(0, 1500));
         if (r.agent || !/triage agent error/.test(r.agentReason) || Date.now() > DEADLINE) break;
         log.write("triage_retry", { fp: u.fp, try: i + 1, reason: r.agentReason.slice(0, 200) });
         if (i >= 2 && !isQuota(r.agentReason)) break; // a real error: admit as ESCALATE

@@ -13,7 +13,7 @@ export function triageModel() {
 
 const INSTRUCTIONS = `You are the Triage agent of a night crew that fixes Terraform security findings.
 For ONE finding, choose exactly one decision:
-- AUTOFIX: safe to fix automatically tonight (in-place or a new standalone resource, no destroy, no new monthly bill, no owner decision).
+- AUTOFIX: safe to fix automatically tonight (in-place or a new standalone resource, no destroy, no new monthly bill, no owner decision). Reusing a resource that already exists in the module (e.g. sending S3 access logs to an existing log bucket) counts as AUTOFIX, not as a design choice. Do not ask questions the module already answers.
 - PROPOSE: a fix exists but a human must decide (replacement, cost, migration, policy choice).
 - ESCALATE: you are unsure or need information.
 - REFUSE: the obvious fix is harmful.
