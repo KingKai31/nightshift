@@ -14,10 +14,10 @@ def main():
         print("Usage: python3 verifier/verify.py BASE AFTER UNIT_JSON OUT_CARD")
         sys.exit(1)
 
-    base_dir = sim.safe_dir(sys.argv[1])
-    after_dir = sim.safe_dir(sys.argv[2])
-    unit_json_path = sim.safe_dir(sys.argv[3])
-    out_card_path = sim.safe_out(sys.argv[4])
+    base_dir = sim.pick(sys.argv[1])
+    after_dir = sim.pick(sys.argv[2])
+    unit_json_path = sim.pick(sys.argv[3])
+    out_card_path = sim.pick_out(sys.argv[4])
 
     card = {
         "tier": "B",
