@@ -186,7 +186,7 @@ function planTarget(u, wt, base) {
 const STEP_IDS = ["triage", "worktree", "attempt_1", "attempt_2", "attempt_3", "commit"];
 const pending = db.prepare("SELECT * FROM units WHERE state NOT IN ('DONE') ORDER BY CASE check_id WHEN 'CKV_AWS_18' THEN 0 ELSE 1 END, fp LIMIT ?").all(MAX_UNITS);
 log.write("dispatch", { pending: pending.length });
-let lastTirionStart = 0;
+let lastTirionStart = 0, doneCount = 0, tirionCount = 0;
 for (const u of pending) {
   if (Date.now() > DEADLINE) { log.write("deadline", { left: "NOT_REACHED" }); break; }
   const task = { taskId: `unit-${u.fp}`, epochId: `night-${NIGHT}`, journal };
@@ -202,13 +202,20 @@ for (const u of pending) {
   setUnit(u.fp, { state: state === "FAILED" ? "FAILED" : "DONE", decision: state, attempts: atts.length, commit_sha: res.commit?.sha ?? null,
     card: JSON.stringify({ triage: res.triage, attempts: atts.map((a) => ({ verdict: a.verdict, failures: a.failures, class: a.class, receipt: a.receipt, escalated: a.escalated })), replayed: receipt.steps.filter((s) => s.replayed).map((s) => s.stepId) }) });
   log.write("unit_done", { fp: u.fp, check: u.check_id, resource: u.resource, outcome: state, attempts: atts.length, sha: res.commit?.sha ?? null, epochStatus: receipt.status });
-  if (atts.length && MIN_INTERVAL_MS) { // spread Tirion work over the night so a free daily cap lasts
-    const wait = lastTirionStart + MIN_INTERVAL_MS - Date.now();
+  doneCount++; if (atts.length) tirionCount++;
+  if (atts.length && MIN_INTERVAL_MS) { // spread Tirion work over the whole night (free daily cap + keep working until the deadline)
+    const left = pending.length - doneCount, estTirion = Math.max(1, Math.round(left * tirionCount / doneCount));
+    const gap = Math.max(MIN_INTERVAL_MS, left > 0 ? (DEADLINE - Date.now()) / (estTirion + 1) : 0);
+    const wait = lastTirionStart + gap - Date.now();
     lastTirionStart = Date.now();
     if (wait > 0 && !(await idle(wait, "pace", u.fp))) { log.write("deadline", { left: "NOT_REACHED" }); break; }
   }
 }
 
+if (Date.now() < DEADLINE) { // queue empty early: stay up (heartbeats) until the deadline, so the night is one continuous unattended run
+  log.write("standby", { reason: "all units handled before the deadline", until: new Date(DEADLINE).toISOString() });
+  await idle(DEADLINE - Date.now(), "standby_wait", null);
+}
 writeMorning({ db, W, BASE, BRANCH, log, versions });
 db.prepare("UPDATE run_lock SET pid=NULL WHERE id=1 AND generation=?").run(GEN);
 log.write("night_complete", { generation: GEN });
