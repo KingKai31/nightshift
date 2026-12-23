@@ -224,3 +224,18 @@ Accept: `NO_PROXY=127.0.0.1 node --test tests/sonar_gate.test.mjs`
 - The attempt's diff must still be taken from `git diff <start>` after the candidate commit.
 - Budget: 1 to 2 minutes and 2 triage-model requests per candidate. At ~30 units in 6.5 h there are about 13 minutes per unit, so this also fills the night with real work instead of waiting.
 
+## T14a (split of T14, only if T14 fails) sim.py helpers
+Files: verifier/sim.py
+Add `trusted_roots`, `pick`, `pick_out` exactly as in the T14 code block (import re). Keep safe_dir/safe_out for now. Change nothing else.
+Accept: `python3 -m py_compile verifier/sim.py && python3 -I -c "import sys;sys.path.insert(0,'verifier');import sim,tempfile,os;d=tempfile.mkdtemp();assert sim.pick(d)==os.path.realpath(d);print('ok')"`
+
+## T14b verify.py uses pick
+Files: verifier/verify.py
+At the top of main() only: replace the 4 `sim.safe_dir(...)`/`sim.safe_out(...)` calls with `sim.pick(sys.argv[1])`, `sim.pick(sys.argv[2])`, `sim.pick(sys.argv[3])`, `sim.pick_out(sys.argv[4])`. Do not touch any other line. Do not add or remove try/except blocks.
+Accept: `python3 -m py_compile verifier/verify.py && bash build/accept_t4.sh`
+
+## T14c plan_evidence.py uses pick
+Files: verifier/plan_evidence.py
+At the top of main() only: replace the `sim.safe_dir(...)` calls with `sim.pick(...)` and `sim.safe_out(...)` with `sim.pick_out(...)`. Do not touch any other line. Do not add or remove try/except blocks.
+Accept: `python3 -m py_compile verifier/plan_evidence.py && bash build/accept_t3.sh`
+
