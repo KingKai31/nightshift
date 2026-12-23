@@ -8,8 +8,8 @@ const TABLE = {
   'CKV2_AWS_61': { decision: 'AUTOFIX', sonar: null, reason: 'default policy' },
   'CKV_AWS_16': { decision: 'PROPOSE', sonar: 'S6303', reason: 'RDS encryption forces replacement' },
   'CKV_AWS_3': { decision: 'PROPOSE', sonar: 'S6275', reason: 'EBS encryption' },
-  'CKV_AWS_144': { decision: 'PROPOSE', sonar: null, reason: 'ALB logging' },
-  'CKV_AWS_145': { decision: 'PROPOSE', sonar: null, reason: 'ALB deletion protection' },
+  'CKV_AWS_144': { decision: 'PROPOSE', sonar: null, reason: 'S3 cross-region replication' },
+  'CKV_AWS_145': { decision: 'PROPOSE', sonar: null, reason: 'S3 KMS default encryption' },
   'CKV2_AWS_62': { decision: 'PROPOSE', sonar: null, reason: 'S3 notification / policy' }
 };
 
@@ -17,6 +17,18 @@ export function tableDecision(checkId) {
   const entry = TABLE[checkId];
   if (!entry) return 'ESCALATE';
   return entry.decision;
+}
+
+export function tableEntry(checkId) {
+  const entry = TABLE[checkId];
+  if (!entry) {
+    return { decision: 'ESCALATE', why: 'not in policy table', sonar: null };
+  }
+  return {
+    decision: entry.decision,
+    why: entry.reason,
+    sonar: entry.sonar
+  };
 }
 
 export function admit(checkId, proposed) {
