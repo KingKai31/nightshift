@@ -158,8 +158,8 @@ def pick(arg):
     print(f"path not under a trusted root: {arg}", file=sys.stderr); sys.exit(2)
 
 def pick_out(arg):
-    """Output file: parent via pick(), name via a regex match object."""
-    m = re.fullmatch(r"[A-Za-z0-9_.-]{1,64}\.json", os.path.basename(arg))
+    """Output file: parent via pick(), name via a regex match object (no suffix rule)."""
+    m = re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", os.path.basename(arg))  # any safe name: mkstemp() names have no .json
     if not m: print(f"bad output name: {arg}", file=sys.stderr); sys.exit(2)
     return os.path.join(pick(os.path.dirname(os.path.abspath(arg))), m.group(0))
 ```
