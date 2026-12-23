@@ -239,3 +239,11 @@ Files: verifier/plan_evidence.py
 At the top of main() only: replace the `sim.safe_dir(...)` calls with `sim.pick(...)` and `sim.safe_out(...)` with `sim.pick_out(...)`. Do not touch any other line. Do not add or remove try/except blocks.
 Accept: `python3 -m py_compile verifier/plan_evidence.py && bash build/accept_t3.sh`
 
+## T14a2 make pick/pick_out break Sonar's taint (T14a kept argv strings in the returned path)
+Files: verifier/sim.py
+Replace the bodies of `pick` and `pick_out` with EXACTLY the code in the T14 block above. Key points Sonar needs:
+- In pick, the next path is `nxt = e.path` from `os.scandir(cur)` when `e.name == part`. Never `os.path.join(cur, part)`, never join `rel` or anything from argv. Return `cur` (built only from scandir entries) or the root.
+- pick_out returns `os.path.join(pick(os.path.dirname(os.path.abspath(arg))), m.group(0))` where `m = re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", os.path.basename(arg))`; exit 2 if m is None. Never return abs_path or arg.
+Change nothing else in the file.
+Accept: `python3 -m py_compile verifier/sim.py && python3 -I build/check_t14a2.py && bash build/accept_t3.sh && bash build/accept_t4.sh`
+
