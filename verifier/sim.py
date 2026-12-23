@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import shutil
 import pathlib
+import re
 
 def free_port():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -162,16 +163,7 @@ def tf(cwd, env_dict, *args, timeout=300):
             stderr = ""
         return TimeoutResult()
 
-def safe_dir(arg):
-    if not isinstance(arg, str):
-        print(f"Error: path argument is not a string: {arg}", file=sys.stderr)
-        sys.exit(2)
-    try:
-        real = os.path.realpath(arg)
-    except Exception as e:
-        print(f"Error resolving realpath for {arg}: {e}", file=sys.stderr)
-        sys.exit(2)
-    
+def trusted_roots():
     roots = []
     try:
         temp_root = tempfile.gettempdir()
@@ -193,7 +185,19 @@ def safe_dir(arg):
             roots.append(os.path.realpath(home_ns))
         except Exception:
             pass
-            
+    return roots
+
+def pick(arg):
+    if not isinstance(arg, str):
+        print(f"Error: path argument is not a string: {arg}", file=sys.stderr)
+        sys.exit(2)
+    try:
+        real = os.path.realpath(arg)
+    except Exception as e:
+        print(f"Error resolving realpath for {arg}: {e}", file=sys.stderr)
+        sys.exit(2)
+    
+    roots = trusted_roots()
     matched_root = None
     rel = None
     for r in roots:
@@ -210,7 +214,6 @@ def safe_dir(arg):
         print(f"Error: path {arg} (resolved to {real}) is outside allowed roots: {roots}", file=sys.stderr)
         sys.exit(2)
         
-    # Confirm with os.scandir that each component exists
     curr = matched_root
     if rel != '.':
         parts = rel.split(os.sep)
@@ -238,14 +241,14 @@ def safe_dir(arg):
     rebuilt = os.path.join(matched_root, rel) if rel != '.' else matched_root
     return rebuilt
 
-def safe_out(arg):
+def pick_out(arg):
     if not isinstance(arg, str):
         print(f"Error: path argument is not a string: {arg}", file=sys.stderr)
         sys.exit(2)
     try:
         abs_path = os.path.abspath(arg)
         parent_dir = os.path.dirname(abs_path)
-        parent_safe = safe_dir(parent_dir)
+        parent_safe = pick(parent_dir)
         basename = os.path.basename(abs_path)
         if not basename or basename == '.' or basename == '..':
             print(f"Error: invalid output filename {arg}", file=sys.stderr)
@@ -254,8 +257,14 @@ def safe_out(arg):
     except SystemExit:
         raise
     except Exception as e:
-        print(f"Error in safe_out for {arg}: {e}", file=sys.stderr)
+        print(f"Error in pick_out for {arg}: {e}", file=sys.stderr)
         sys.exit(2)
+
+def safe_dir(arg):
+    return pick(arg)
+
+def safe_out(arg):
+    return pick_out(arg)
 
 def main():
     if len(sys.argv) > 2 and sys.argv[1] == 'selftest':
